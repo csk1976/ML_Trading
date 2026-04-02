@@ -1,0 +1,222 @@
+// @version=6
+// TradingView Pine Script v6
+// ML Trading System - NIFTY/BANKNIFTY with Options Support
+
+indicator(title="ML Trading System - NIFTY/BANKNIFTY", overlay=true, shorttitle="ML Trading")
+
+// ===== INPUT PARAMETERS =====
+rsiLength = input(14, title="RSI Length", group="RSI Settings")
+rsiOverbought = input(70, title="RSI Overbought Level", group="RSI Settings")
+rsiOversold = input(30, title="RSI Oversold Level", group="RSI Settings")
+
+vwapLength = input(20, title="VWAP Period", group="VWAP Settings")
+vwapOffset = input(1.5, title="VWAP Offset %", group="VWAP Settings")
+
+volumeLength = input(20, title="Volume MA Period", group="Volume Settings")
+volumeMultiplier = input(1.5, title="Volume Multiplier", group="Volume Settings")
+
+demandSupplyLength = input(20, title="Demand/Supply Period", group="Demand & Supply")
+
+enableLogging = input(true, title="Enable Logging", group="Debug")
+
+// ===== INDICATOR CALCULATIONS =====
+
+// RSI Calculation
+rsi = ta.rsi(close, rsiLength)
+
+// VWAP Calculation
+typicalPrice = (high + low + close) / 3
+vwapValue = ta.vwap(typicalPrice)
+vwapUpper = vwapValue * (1 + vwapOffset / 100)
+vwapLower = vwapValue * (1 - vwapOffset / 100)
+
+// Volume Analysis
+avgVolume = ta.sma(volume, volumeLength)
+volumeSignal = volume > avgVolume * volumeMultiplier
+
+// Demand & Supply Zones
+highestHigh = ta.highest(high, demandSupplyLength)
+lowestLow = ta.lowest(low, demandSupplyLength)
+supplyZone = highestHigh
+demandZone = lowestLow
+
+// Moving Averages
+sma20 = ta.sma(close, 20)
+sma50 = ta.sma(close, 50)
+ema12 = ta.ema(close, 12)
+ema26 = ta.ema(close, 26)
+
+// MACD
+[macdLine, signalLine, histLine] = ta.macd(close, 12, 26, 9)
+
+// Bollinger Bands
+[bbUpper, bbMiddle, bbLower] = ta.bb(close, 20, 2)
+
+// ===== SIGNAL GENERATION =====
+
+// Bullish Signal Conditions
+bullishCondition1 = close < demandZone * 1.02
+bullishCondition2 = rsi < rsiOversold
+bullishCondition3 = volumeSignal
+bullishCondition4 = close > vwapLower
+bullishCondition5 = macdLine > signalLine
+
+bullishSignal = bullishCondition1 and bullishCondition2 and bullishCondition3 and bullishCondition4 and bullishCondition5
+
+// Bearish Signal Conditions
+bearishCondition1 = close > supplyZone * 0.98
+bearishCondition2 = rsi > rsiOverbought
+bearishCondition3 = volumeSignal
+bearishCondition4 = close < vwapUpper
+bearishCondition5 = macdLine < signalLine
+
+bearishSignal = bearishCondition1 and bearishCondition2 and bearishCondition3 and bearishCondition4 and bearishCondition5
+
+// Exit Conditions
+rsiExitLong = rsi > 80
+rsiExitShort = rsi < 20
+
+// ===== LOGGING WITH TABLE =====
+
+var table logTable = na
+
+if barstate.islast
+    // Create or update log table
+    if na(logTable)
+        logTable := table.new(position=position.top_right, columns=2, rows=25, 
+                              bgcolor=color.new(color.navy, 80), border_color=color.white, 
+                              frame_color=color.white, frame_width=2)
+        
+        table.cell(logTable, 0, 0, "INDICATOR", text_color=color.yellow, text_size=size.small, bgcolor=color.new(color.navy, 60))
+        table.cell(logTable, 1, 0, "VALUE", text_color=color.yellow, text_size=size.small, bgcolor=color.new(color.navy, 60))
+        
+        table.cell(logTable, 0, 1, "Close Price", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 1, str.tostring(math.round(close, 2)), text_color=color.white, text_size=size.small)
+        
+        table.cell(logTable, 0, 2, "RSI", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 2, str.tostring(math.round(rsi, 2)), text_color=color.white, text_size=size.small)
+        
+        table.cell(logTable, 0, 3, "VWAP", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 3, str.tostring(math.round(vwapValue, 2)), text_color=color.white, text_size=size.small)
+        
+        table.cell(logTable, 0, 4, "Volume Ratio", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 4, str.tostring(math.round(volume/avgVolume, 2)) + "x", text_color=color.white, text_size=size.small)
+        
+        table.cell(logTable, 0, 5, "SMA 20", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 5, str.tostring(math.round(sma20, 2)), text_color=color.white, text_size=size.small)
+        
+        table.cell(logTable, 0, 6, "SMA 50", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 6, str.tostring(math.round(sma50, 2)), text_color=color.white, text_size=size.small)
+        
+        table.cell(logTable, 0, 7, "MACD Line", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 7, str.tostring(math.round(macdLine, 4)), text_color=color.white, text_size=size.small)
+        
+        table.cell(logTable, 0, 8, "MACD Signal", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 8, str.tostring(math.round(signalLine, 4)), text_color=color.white, text_size=size.small)
+        
+        table.cell(logTable, 0, 9, "BB Upper", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 9, str.tostring(math.round(bbUpper, 2)), text_color=color.white, text_size=size.small)
+        
+        table.cell(logTable, 0, 10, "BB Lower", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 10, str.tostring(math.round(bbLower, 2)), text_color=color.white, text_size=size.small)
+        
+        table.cell(logTable, 0, 11, "Supply Zone", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 11, str.tostring(math.round(supplyZone, 2)), text_color=color.white, text_size=size.small)
+        
+        table.cell(logTable, 0, 12, "Demand Zone", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 12, str.tostring(math.round(demandZone, 2)), text_color=color.white, text_size=size.small)
+        
+        // Signal Status
+        table.cell(logTable, 0, 13, "Bullish Signal", text_color=color.lime, text_size=size.small, bgcolor=color.new(color.green, 70))
+        table.cell(logTable, 1, 13, bullishSignal ? "YES" : "NO", text_color=color.lime, text_size=size.small, bgcolor=color.new(color.green, 70))
+        
+        table.cell(logTable, 0, 14, "Bearish Signal", text_color=color.red, text_size=size.small, bgcolor=color.new(color.red, 70))
+        table.cell(logTable, 1, 14, bearishSignal ? "YES" : "NO", text_color=color.red, text_size=size.small, bgcolor=color.new(color.red, 70))
+        
+        // Conditions Check
+        table.cell(logTable, 0, 15, "Bull Cond 1", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 15, bullishCondition1 ? "✓" : "✗", text_color=bullishCondition1 ? color.lime : color.red, text_size=size.small)
+        
+        table.cell(logTable, 0, 16, "Bull Cond 2", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 16, bullishCondition2 ? "✓" : "✗", text_color=bullishCondition2 ? color.lime : color.red, text_size=size.small)
+        
+        table.cell(logTable, 0, 17, "Bull Cond 3", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 17, bullishCondition3 ? "✓" : "✗", text_color=bullishCondition3 ? color.lime : color.red, text_size=size.small)
+        
+        table.cell(logTable, 0, 18, "Bull Cond 4", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 18, bullishCondition4 ? "✓" : "✗", text_color=bullishCondition4 ? color.lime : color.red, text_size=size.small)
+        
+        table.cell(logTable, 0, 19, "Bull Cond 5", text_color=color.white, text_size=size.small)
+        table.cell(logTable, 1, 19, bullishCondition5 ? "✓" : "✗", text_color=bullishCondition5 ? color.lime : color.red, text_size=size.small)
+        
+        table.cell(logTable, 0, 20, "Exit Long", text_color=color.orange, text_size=size.small)
+        table.cell(logTable, 1, 20, rsiExitLong ? "YES" : "NO", text_color=color.orange, text_size=size.small)
+        
+        table.cell(logTable, 0, 21, "Exit Short", text_color=color.orange, text_size=size.small)
+        table.cell(logTable, 1, 21, rsiExitShort ? "YES" : "NO", text_color=color.orange, text_size=size.small)
+
+// ===== PLOTTING =====
+
+plot(vwapValue, title="VWAP", color=color.new(color.blue, 0), linewidth=2)
+plot(vwapUpper, title="VWAP Upper Band", color=color.new(color.green, 50), linewidth=1)
+plot(vwapLower, title="VWAP Lower Band", color=color.new(color.red, 50), linewidth=1)
+
+plot(sma20, title="SMA 20", color=color.new(color.orange, 0), linewidth=1)
+plot(sma50, title="SMA 50", color=color.new(color.purple, 0), linewidth=1)
+
+plot(bbUpper, title="BB Upper", color=color.new(color.gray, 50), linewidth=1)
+plot(bbMiddle, title="BB Middle", color=color.new(color.gray, 50), linewidth=1)
+plot(bbLower, title="BB Lower", color=color.new(color.gray, 50), linewidth=1)
+
+plot(supplyZone, title="Supply Zone", color=color.new(color.red, 70), linewidth=2)
+plot(demandZone, title="Demand Zone", color=color.new(color.green, 70), linewidth=2)
+
+// ===== SIGNAL SHAPES =====
+
+plotshape(bullishSignal, title="Buy Signal", style=shape.labeldown, 
+          location=location.belowbar, color=color.new(color.green, 0), 
+          text="BUY", textcolor=color.white, size=size.small)
+
+plotshape(bearishSignal, title="Sell Signal", style=shape.labelup, 
+          location=location.abovebar, color=color.new(color.red, 0), 
+          text="SELL", textcolor=color.white, size=size.small)
+
+plotshape(rsiExitLong, title="Exit Long", style=shape.xcross, 
+          location=location.abovebar, color=color.new(color.orange, 0), size=size.small)
+
+plotshape(rsiExitShort, title="Exit Short", style=shape.xcross, 
+          location=location.belowbar, color=color.new(color.orange, 0), size=size.small)
+
+// ===== HORIZONTAL LINES FOR RSI LEVELS =====
+
+hline(rsiOverbought, title="RSI Overbought", color=color.new(color.red, 50))
+hline(rsiOversold, title="RSI Oversold", color=color.new(color.green, 50))
+hline(50, title="RSI Middle", color=color.new(color.gray, 50))
+
+// ===== ALERTS =====
+
+if bullishSignal
+    alert("BUY_SIGNAL_ML|" + syminfo.tickerid + "|" + str.tostring(close) + "|" + str.tostring(rsi), alert.freq_once_per_bar_close)
+
+if bearishSignal
+    alert("SELL_SIGNAL_ML|" + syminfo.tickerid + "|" + str.tostring(close) + "|" + str.tostring(rsi), alert.freq_once_per_bar_close)
+
+if rsiExitLong
+    alert("EXIT_LONG|" + syminfo.tickerid + "|" + str.tostring(close), alert.freq_once_per_bar_close)
+
+if rsiExitShort
+    alert("EXIT_SHORT|" + syminfo.tickerid + "|" + str.tostring(close), alert.freq_once_per_bar_close)
+
+// ===== ADDITIONAL INFO BOX =====
+
+var box infoBox = na
+
+if barstate.islast
+    boxText = "NIFTY ML Trading System\nRSI: " + str.tostring(math.round(rsi, 2)) + "\nPrice vs VWAP: " + str.tostring(math.round((close/vwapValue - 1) * 100, 2)) + "%\nVolume Ratio: " + str.tostring(math.round(volume/avgVolume, 2)) + "x"
+    
+    if na(infoBox)
+        infoBox := box.new(bar_index - 50, high + 100, bar_index, high + 500, 
+                           bgcolor=color.new(color.navy, 80), border_color=color.white, 
+                           text=boxText, text_halign=text.align_left, text_valign=text.align_top)
+    else
+        box.set_text(infoBox, boxText)
